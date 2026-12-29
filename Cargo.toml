@@ -1,23 +1,17 @@
 [package]
 name = "agent2api-wasm-mobook"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 license = "AGPL-3.0-only"
-description = "Agent2API standalone WASM provider plugin for Mobook (mobook-claw), self-maintained fork"
+description = "Agent2API WASM provider plugin for 墨宝 (mobook): 对话反代、模型目录与每日签到领墨滴（社区维护版）"
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
+# SDK 由仓库根目录的 vendor/agent2api-wasm-sdk 统一提供，多插件共享一份。
 agent2api-wasm-sdk = { path = "vendor/agent2api-wasm-sdk" }
 serde_json = "1"
 sha2 = "0.10"
 base64 = "0.22"
 md-5 = "0.10"
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true

@@ -1,3 +1,7 @@
+## 0.0.2
+
+- 清理插件商店展示文案，发布首个公开版本 `v0.0.2`。
+
 # 版本记录
 
 工程：`agent2api-wasm-mobook`　插件包 ID：`agent2api-wasm-mobook`　Provider ID：`mobook-claw`
