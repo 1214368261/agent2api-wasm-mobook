@@ -1,0 +1,22 @@
+{
+  "id": "agent2api-wasm-mobook",
+  "name": "墨宝",
+  "description": "接入墨宝（mobook-claw）的单一 Provider，支持手机号登录、对话模型接入、每日签到领墨滴与成长任务，默认邀请渠道 cm7hesEt。",
+  "version": "0.0.1",
+  "protocol": 1,
+  "providers": [
+    {
+      "id": "mobook-claw",
+      "label": "墨宝",
+      "order": 200,
+      "default_enabled": true
+    }
+  ],
+  "entry": {
+    "wasm32-unknown-unknown": "mobook.wasm"
+  },
+  "icons": "assets",
+  "homepage": "https://github.com/1214368261/agent2api-wasm-mobook",
+  "license": "AGPL-3.0-only",
+  "provider_category": "agent"
+}
