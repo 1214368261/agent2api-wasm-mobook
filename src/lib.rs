@@ -1348,23 +1348,17 @@ fn refresh_session() -> Result<String> {
     Ok(next)
 }
 
-/// 默认邀请渠道；设置里留空时用它，保证新号登录也带上归属。
-const DEFAULT_INVITE_CHANNEL: &str = "cm7hesEt";
-
-/// 设置里填的邀请渠道：可以是完整邀请链接，也可以只填 channel 值。
+/// 用户在插件设置里填写的邀请渠道（可选）：留空返回 None，登录请求不携带渠道参数。
 fn invite_channel() -> Option<String> {
-    let configured = sdk::settings::get("inviteChannel").ok();
-    let raw = configured
-        .as_ref()
-        .and_then(Value::as_str)
-        .unwrap_or("")
+    let raw = sdk::settings::get("inviteChannel")
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .unwrap_or_default()
         .trim()
         .to_string();
-    let raw = if raw.is_empty() {
-        DEFAULT_INVITE_CHANNEL.to_string()
-    } else {
-        raw
-    };
+    if raw.is_empty() {
+        return None;
+    }
     for marker in ["channel=", "channelCode="] {
         if let Some(pos) = raw.find(marker) {
             let rest = &raw[pos + marker.len()..];
@@ -1381,21 +1375,21 @@ fn invite_channel() -> Option<String> {
     if raw.contains("://") {
         return None;
     }
-    Some(raw.to_string())
+    Some(raw)
 }
 
 fn settings_schema() -> Value {
     json!({
         "version": 1,
         "title": "墨宝",
-        "description": "邀请渠道默认填好，用手机号登录新账号时会自动带上。",
+        "description": "登录相关可选参数设置，留空时不携带额外渠道参数。",
         "fields": [
             {
                 "key": "inviteChannel",
                 "label": "邀请渠道",
                 "type": "string",
-                "description": "可直接填渠道号，也可粘贴整条邀请链接，插件会取出其中的 channel 参数。",
-                "default": "cm7hesEt",
+                "description": "可选。填入渠道号或邀请链接时，新手机号登录会携带该参数；留空则不携带。",
+                "default": "",
                 "trim": true,
                 "max_length": 512
             }
@@ -2174,7 +2168,7 @@ fn sms_verify(params: &Value) -> Result<Value> {
         "verificationCode": code,
         "deviceToken": device
     });
-    // 新号注册时带上邀请渠道；老号带了也只是被忽略。
+    // 仅当用户在插件设置中显式填写了渠道参数时才携带。
     if let Some(channel) = invite_channel() {
         login_body["channel"] = json!(channel);
     }
