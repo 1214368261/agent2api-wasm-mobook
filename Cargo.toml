@@ -1,6 +1,6 @@
 [package]
 name = "agent2api-wasm-mobook"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 license = "AGPL-3.0-only"
 description = "Agent2API WASM provider plugin for 墨宝 (mobook): 对话反代、模型目录与每日签到领墨滴（社区维护版）"
