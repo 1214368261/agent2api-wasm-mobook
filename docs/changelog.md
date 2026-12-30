@@ -1,3 +1,7 @@
+## 0.0.5
+
+- 修复墨宝每日签到领取接口 `dailyCheckin` 请求体缺少 `appId`/`_appId` 导致上游返回 `401 Illegal authorization` 的问题（查询活动与领取活动均补齐 `userId`/`_userId`/`appId`/`_appId` 并走新版签名）。
+
 ## 0.0.4
 
 - 适配墨宝官方网关全站新版请求签名（`timestamp` / `nonce` / `sign`），余额查询、模型目录、登录续期、签到及任务奖励接口统一携带新签名，修复余额查询报 `请求 nonce 缺失`、接口报 `签名参数缺失` 的问题。
