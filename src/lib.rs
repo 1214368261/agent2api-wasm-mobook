@@ -1087,7 +1087,8 @@ fn checkin_claim() -> Result<Value> {
         &token,
         CHECKIN_CLAIM_PATH,
         &query,
-        &json!({ "userId": user, "_userId": user, "activityId": activity_id }),
+        // dailyCheckin 与查询接口一样校验 body 内的 appId/_appId，漏传时即使签名正确也返回 401 Illegal authorization。
+        &json!({ "userId": user, "_userId": user, "appId": app, "_appId": app, "activityId": activity_id }),
     )?;
     let (outcome, base_message, credit, streak) = if gateway_code(&after) != 0 {
         let message = gateway_message(&after, "领取失败");
