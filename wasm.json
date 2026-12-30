@@ -15,7 +15,8 @@
     "state.v1",
     "settings.v1",
     "settings.schema.v1",
-    "errors.v1"
+    "errors.v1",
+    "random.v1"
   ],
   "origins": [
     "https://api-gateway.shuwenda.com",
