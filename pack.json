@@ -2,7 +2,7 @@
   "id": "agent2api-wasm-mobook",
   "name": "墨宝",
   "description": "接入墨宝（书灵墨宝）：支持手机号验证码登录、模型对话、在线模型目录、每日签到领墨滴与额度查询。",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "protocol": 1,
   "providers": [
     {
