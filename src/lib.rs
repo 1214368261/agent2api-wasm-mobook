@@ -11,6 +11,7 @@ use agent2api_wasm_sdk::{self as sdk, http, json, Error, Result, Value};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use sha2::{Digest, Sha256};
 
+mod gateway_sign;
 mod reasoning_replay;
 mod upstream_error;
 mod growth_actions;
@@ -56,7 +57,6 @@ const BASE_FIELDS: &[&str] = &["baseUrl", "base_url"];
 
 /// 网页端调接口固定带的身份与签名材料，取自墨宝网页自己的请求。
 const APP_KEY: &str = "2A1C74D315CB4A01BF3DA8983695AFE2";
-const APP_SECRET: &str = "34E9023008EA445AAE6CC075CC954F46";
 const VERSION: &str = "1.0.0";
 /// 客户端指纹：UA 取自客户端联网时的实际请求头。
 ///
@@ -78,52 +78,17 @@ fn md5_upper(text: &str) -> String {
         .collect()
 }
 
-/// 与网页端一致的取值规则：对象和数组走 JSON，字符串原样，其余走字面量。
-fn sign_value(value: &Value) -> String {
-    match value {
-        Value::Object(_) | Value::Array(_) => serde_json::to_string(value).unwrap_or_default(),
-        Value::String(text) => text.clone(),
-        Value::Null => "null".to_string(),
-        _ => value.to_string(),
-    }
-}
-
-/// 把 timestamp / path / version 与请求体放进同一张表，按 key 排序拼串，接密钥取 MD5。
-fn sign(body: &Value, timestamp: i64, path: &str) -> String {
-    let mut parts: Vec<(String, String)> = vec![
-        ("path".to_string(), path.to_string()),
-        ("timestamp".to_string(), timestamp.to_string()),
-        ("version".to_string(), VERSION.to_string()),
-    ];
-    if let Some(map) = body.as_object() {
-        for (key, value) in map {
-            if matches!(key.as_str(), "path" | "timestamp" | "version") {
-                continue;
-            }
-            parts.push((key.clone(), sign_value(value)));
-        }
-    }
-    parts.sort_by(|left, right| left.0.cmp(&right.0));
-    let joined: String = parts
-        .iter()
-        .map(|(key, value)| format!("{key}{value}"))
-        .collect();
-    md5_upper(&format!("{joined}{APP_SECRET}"))
-}
-
 /// 由手机号派生稳定的设备号：同一号码永远算出同一台客户端，服务端据此登记独立设备会话。
 fn device_token(phone: &str) -> String {
     let digest = Sha256::digest(format!("device-token|{}", phone.trim()).as_bytes());
     URL_SAFE_NO_PAD.encode(digest).chars().take(43).collect()
 }
 
-/// 只读的网页接口：模型目录这类 GET 接口不验签，带令牌就够。
+/// 只读的网页接口：GET 同样必须带新版 timestamp / nonce / sign 签名（签 query 参数）。
 fn gateway_get(token: &str, path: &str, query: &str) -> Result<Value> {
     let url = format!("{DEFAULT_BASE}{path}?{query}");
-    let headers = json!({
+    let mut headers = json!({
         "accept": "application/json, text/plain, */*",
-        "authorization": token,
-        "session_id": token,
         "platform": "web",
         "source_system": "dcg-agent-web",
         "locale": "zh-CN",
@@ -133,6 +98,11 @@ fn gateway_get(token: &str, path: &str, query: &str) -> Result<Value> {
         "sec-ch-ua-mobile": "?0",
         "sec-ch-ua-platform": "\"Windows\""
     });
+    if !token.is_empty() {
+        headers["authorization"] = json!(token);
+        headers["session_id"] = json!(token);
+    }
+    gateway_sign::apply(&mut headers, "GET", query, &Value::Null, token);
     let response = http::open_timeout("GET", &url, headers, None, 20_000)?;
     let status = response.status;
     let bytes = response.bytes(2 * 1024 * 1024)?;
@@ -158,7 +128,7 @@ fn cn_mobile(phone: &str) -> bool {
     phone.len() == 11 && bytes[0] == b'1' && (b'3'..=b'9').contains(&bytes[1])
 }
 
-/// 带签名的网页接口调用：登录、发码、任务与奖励接口使用。
+/// 带新版签名的网关接口调用：登录、发码、任务、奖励与余额接口使用。
 fn gateway_signed(
     token: &str,
     path: &str,
@@ -166,7 +136,6 @@ fn gateway_signed(
     user_id: i64,
     app_id: i64,
 ) -> Result<Value> {
-    let timestamp = sdk::now();
     let mut body = json!({
         "_orgId": ORG_ID,
         "_domainId": DOMAIN_ID,
@@ -178,15 +147,12 @@ fn gateway_signed(
             target.insert(key.clone(), value.clone());
         }
     }
-    let signature = sign(&body, timestamp, path);
     let query = format!("_orgId={ORG_ID}&_domainId={DOMAIN_ID}&_appId={app_id}&_userId={user_id}");
     let url = format!("{DEFAULT_BASE}{path}?{query}");
     let mut headers = json!({
         "content-type": "application/json",
         "accept": "application/json, text/plain, */*",
         "appkey": APP_KEY,
-        "sign": signature,
-        "timestamp": timestamp.to_string(),
         "version": VERSION,
         "locale": "zh-CN",
         "platform": "web",
@@ -204,6 +170,7 @@ fn gateway_signed(
         headers["authorization"] = json!(token);
         headers["session_id"] = json!(token);
     }
+    gateway_sign::apply(&mut headers, "POST", &query, &body, token);
     let response = http::open_timeout("POST", &url, headers, Some(&body), 20_000)?;
     let status = response.status;
     let bytes = response.bytes(512 * 1024)?;
@@ -258,7 +225,7 @@ fn public_query(app: i64, user: i64, domain: i64, org: i64) -> String {
 /// 仅把 `_userId` 放在 query 里会被判为 `code:401 Illegal authorization`。
 fn gateway_post(token: &str, path: &str, query: &str, body: &Value) -> Result<Value> {
     let url = format!("{DEFAULT_BASE}{path}?{query}");
-    let headers = json!({
+    let mut headers = json!({
         "authorization": token,
         "session_id": token,
         "content-type": "application/json",
@@ -272,6 +239,7 @@ fn gateway_post(token: &str, path: &str, query: &str, body: &Value) -> Result<Va
         "sec-ch-ua-mobile": "?0",
         "sec-ch-ua-platform": "\"Windows\""
     });
+    gateway_sign::apply(&mut headers, "POST", query, body, token);
     let response = http::open_timeout("POST", &url, headers, Some(body), 20_000)?;
     let status = response.status;
     let bytes = response.bytes(512 * 1024)?;
